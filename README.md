@@ -15,6 +15,7 @@ Icons come from the email domains of the people involved. Identical icons are sh
 ## What you can do
 
 - **Tag a conversation with companies:** right-click it → *Assign company domains…*. Replies are tagged automatically.
+- **Tag by subject keyword:** in the add-on options, *Subject rules* automatically tags any message whose subject contains a keyword (case-insensitive) with the domains you choose.
 - **Tag calendar events** the same way from the event's context menu.
 - **Custom favicons** for any domain (image file, image URL, or "same as another domain").
 - **Ignore domains**, limit the number of icons, and turn each place on or off.
@@ -28,7 +29,7 @@ Nothing is sent anywhere until you allow it on the consent page shown after inst
 1. Download the latest `.xpi` from [Releases](../../releases/latest).
 2. Thunderbird → Tools → Add-ons and Themes → ⚙ → *Install Add-on From File…*
 
-Compatible with Thunderbird 128 – 158. It uses Experiment APIs (no built-in API can change the message list, header, calendar or address book), so it is distributed here and not on addons.thunderbird.net, and it may need an update when Thunderbird changes those parts of its interface.
+Compatible with Thunderbird 128 – 159. It uses Experiment APIs (no built-in API can change the message list, header, calendar or address book), so it is distributed here and not on addons.thunderbird.net, and it may need an update when Thunderbird changes those parts of its interface.
 
 Thunderbird only installs unsigned add-ons permanently if `xpinstall.signatures.required` can be set to `false` (ESR/Beta/Daily). Otherwise use *Debug Add-ons → Load Temporary Add-on*.
 

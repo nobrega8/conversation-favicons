@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = {
   includeRecipients: true,
   excludeOwnDomains: true,
   ignoredDomains: [],
+  subjectRules: [], // [{ keyword, domains: [] }] — autotag por palavra no Assunto
   showInCalendar: true,
   showInAddressBook: true,
   remoteConsent: false,

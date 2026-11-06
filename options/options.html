@@ -77,6 +77,24 @@
     </section>
 
     <section>
+      <h2>Subject rules</h2>
+      <p class="hint">
+        Automatically tag any message whose subject contains a keyword
+        (case-insensitive) with one or more company domains.
+      </p>
+      <ul id="ruleList" class="custom-list"></ul>
+      <p id="ruleEmpty" class="hint empty">No subject rules yet.</p>
+      <form id="ruleForm" class="custom-form">
+        <input id="ruleKeyword" type="text" placeholder="keyword" required
+               spellcheck="false" autocomplete="off" />
+        <input id="ruleDomains" type="text" placeholder="domain.com, other.com" required
+               spellcheck="false" autocomplete="off" />
+        <button type="submit">Add</button>
+      </form>
+      <p id="ruleError" class="error" hidden></p>
+    </section>
+
+    <section>
       <h2>Tagged conversations</h2>
       <p class="hint">
         Right-click a conversation in the message list and choose

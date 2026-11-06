@@ -277,6 +277,92 @@ async function renderTagList(storageKey) {
   }
 }
 
+// ---- Regras por Assunto ----
+
+async function renderRules() {
+  const { subjectRules } = await loadSettings();
+  const customs = await loadCustomFavicons();
+  const list = $("ruleList");
+  list.replaceChildren();
+  $("ruleEmpty").hidden = subjectRules.length > 0;
+
+  for (const rule of subjectRules) {
+    const li = document.createElement("li");
+
+    const previews = document.createElement("span");
+    previews.className = "previews";
+    for (const domain of rule.domains) {
+      const preview = document.createElement("img");
+      preview.className = "preview";
+      preview.alt = "";
+      preview.title = domain;
+      const url = await previewFor(domain, customs);
+      if (url) {
+        preview.src = url;
+      } else {
+        preview.classList.add("missing");
+      }
+      previews.appendChild(preview);
+    }
+
+    const name = document.createElement("span");
+    name.className = "domain";
+    name.textContent = rule.domains.join(", ");
+    name.title = name.textContent;
+
+    const keyword = document.createElement("span");
+    keyword.className = "source";
+    keyword.textContent = `Subject contains “${rule.keyword}”`;
+    keyword.title = keyword.textContent;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", async () => {
+      const settings = await loadSettings();
+      settings.subjectRules = settings.subjectRules.filter(
+        r => r.keyword != rule.keyword
+      );
+      await browser.storage.local.set({ settings });
+      toast("Removed");
+    });
+
+    li.append(previews, name, keyword, remove);
+    list.appendChild(li);
+  }
+}
+
+async function addRule(event) {
+  event.preventDefault();
+  const error = $("ruleError");
+  error.hidden = true;
+
+  const keyword = $("ruleKeyword").value.trim();
+  const domains = [
+    ...new Set(
+      $("ruleDomains").value.split(/[\s,;]+/).map(normalizeDomain).filter(Boolean)
+    ),
+  ];
+  if (!keyword || !domains.length || !domains.every(d => d.includes("."))) {
+    error.textContent = "Enter a keyword and at least one valid domain.";
+    error.hidden = false;
+    return;
+  }
+
+  const settings = await loadSettings();
+  const lower = keyword.toLowerCase();
+  const existing = settings.subjectRules.find(r => r.keyword.toLowerCase() == lower);
+  if (existing) {
+    existing.domains = [...new Set([...existing.domains, ...domains])];
+  } else {
+    settings.subjectRules.push({ keyword, domains });
+  }
+  await browser.storage.local.set({ settings });
+  $("ruleForm").reset();
+  toast("Rule saved");
+}
+
 // ---- Cache ----
 
 async function clearCache() {
@@ -304,11 +390,15 @@ function toast(message) {
 $("customType").addEventListener("change", updateFormFields);
 $("customForm").addEventListener("submit", addCustom);
 $("clearCache").addEventListener("click", clearCache);
+$("ruleForm").addEventListener("submit", addRule);
 
 // Mantém as listas em dia (ex.: conversa marcada com a página aberta).
 browser.storage.onChanged.addListener((changes, area) => {
   if (area != "local") {
     return;
+  }
+  if (changes.settings || changes.customFavicons) {
+    renderRules();
   }
   for (const key of Object.keys(TAG_LISTS)) {
     if (changes[key] || changes.customFavicons) {
@@ -319,5 +409,6 @@ browser.storage.onChanged.addListener((changes, area) => {
 
 initSettings();
 renderCustomList();
+renderRules();
 renderTagList("conversationTags");
 renderTagList("eventTags");

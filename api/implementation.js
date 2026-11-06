@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = {
   includeRecipients: true,
   excludeOwnDomains: true,
   ignoredDomains: [],
+  subjectRules: [],
   showInCalendar: true,
   showInAddressBook: true,
 };
@@ -556,7 +557,12 @@ this.faviconRows = class extends ExtensionCommon.ExtensionAPI {
         : [h.author];
     // Os domínios atribuídos vêm primeiro (para não serem cortados pelo
     // limite de ícones) e aparecem mesmo se forem próprios ou ignorados.
-    const domains = this.assignedDomains(headers);
+    const domains = [
+      ...new Set([
+        ...this.assignedDomains(headers),
+        ...this.subjectRuleDomains(headers),
+      ]),
+    ];
     const seen = new Set(domains);
     for (const h of headers) {
       if (!h) {
@@ -597,6 +603,32 @@ this.faviconRows = class extends ExtensionCommon.ExtensionAPI {
       for (const key of conversationKeys(h)) {
         for (const domain of this.conversationDomains.get(key) ?? []) {
           domains.add(domain);
+        }
+      }
+    }
+    return [...domains];
+  }
+
+  /** Domínios das regras "Assunto contém keyword" que se aplicam às mensagens. */
+  subjectRuleDomains(headers) {
+    const rules = this.settings.subjectRules;
+    if (!rules?.length) {
+      return [];
+    }
+    const domains = new Set();
+    for (const h of headers) {
+      if (!h) {
+        continue;
+      }
+      const subject = (h.mime2DecodedSubject || h.subject || "").toLowerCase();
+      if (!subject) {
+        continue;
+      }
+      for (const rule of rules) {
+        if (rule.keyword && subject.includes(rule.keyword.toLowerCase())) {
+          for (const domain of rule.domains ?? []) {
+            domains.add(domain);
+          }
         }
       }
     }
