@@ -4,6 +4,8 @@ const SUCCESS_TTL = 30 * 24 * 3600 * 1000; // 30 dias
 const FAILURE_TTL = 7 * 24 * 3600 * 1000; // 7 dias
 const MAX_PARALLEL = 4;
 const MAX_ALIAS_DEPTH = 5;
+// Network errors are not cached; the download is retried after these delays.
+const RETRY_DELAYS = [60, 5 * 60, 15 * 60, 60 * 60].map(s => s * 1000);
 
 const SOURCES = [
   domain =>
@@ -86,7 +88,15 @@ function pump() {
     const { domain, done } = queue.shift();
     running++;
     fetchFavicon(domain)
-      .then(async url => {
+      .then(async ({ url, transient }) => {
+        if (transient) {
+          // Offline or the services failed: show the initial for now, but do
+          // not cache it as "no favicon" for FAILURE_TTL.
+          scheduleRetry(domain);
+          done(null);
+          return;
+        }
+        retries.delete(domain);
         await browser.storage.local.set({
           [`fav:${domain}`]: { url, time: Date.now() },
         });
@@ -104,23 +114,52 @@ function pump() {
   }
 }
 
+// domain -> number of retries already scheduled after transient failures
+const retries = new Map();
+
+function scheduleRetry(domain) {
+  const attempt = retries.get(domain) ?? 0;
+  if (attempt >= RETRY_DELAYS.length) {
+    return; // Try again on the next start of Thunderbird.
+  }
+  retries.set(domain, attempt + 1);
+  setTimeout(() => {
+    resolve(domain)
+      .then(url => {
+        if (url) {
+          deliver(domain, url);
+        }
+      })
+      .catch(e => console.error("Favicon falhou:", domain, e));
+  }, RETRY_DELAYS[attempt]);
+}
+
+/**
+ * Returns { url, transient }. `transient` is true when no source gave a
+ * definitive answer (network error, 5xx, 429): the result must not be cached.
+ */
 async function fetchFavicon(domain) {
+  let transient = true;
   for (const source of SOURCES) {
     try {
       const response = await fetch(source(domain), { credentials: "omit" });
       if (!response.ok) {
+        if (response.status < 500 && response.status != 429) {
+          transient = false; // e.g. 404: this source has no favicon.
+        }
         continue;
       }
+      transient = false;
       const blob = await response.blob();
       if (!blob.size || !blob.type.startsWith("image/")) {
         continue;
       }
-      return await blobToDataURL(blob);
+      return { url: await blobToDataURL(blob), transient: false };
     } catch (e) {
       // Tenta a fonte seguinte.
     }
   }
-  return null;
+  return { url: null, transient };
 }
 
 function blobToDataURL(blob) {
