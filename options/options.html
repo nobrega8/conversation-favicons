@@ -30,6 +30,13 @@
     <section>
       <h2>Message list</h2>
       <label class="row">
+        <span>Sender icon <small>cards view</small></span>
+        <select data-setting="listIconPosition">
+          <option value="inline">Next to the name</option>
+          <option value="left">Large, on the left of the card</option>
+        </select>
+      </label>
+      <label class="row">
         <span>Maximum icons per conversation</span>
         <input type="number" min="1" max="10" data-setting="maxIcons" />
       </label>

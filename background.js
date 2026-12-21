@@ -5,9 +5,12 @@ const FAILURE_TTL = 7 * 24 * 3600 * 1000; // 7 dias
 const MAX_PARALLEL = 4;
 const MAX_ALIAS_DEPTH = 5;
 
+// 64 px so the large sender icon stays sharp; bump to refetch the cache.
+const FAVICON_SIZE = 64;
+
 const SOURCES = [
   domain =>
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`,
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${FAVICON_SIZE}`,
   domain => `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
 ];
 
@@ -358,7 +361,21 @@ browser.tabs.onCreated.addListener(tab => {
   browser.faviconRows.patchTab(tab.id).catch(console.error);
 });
 
+/** Drops cached favicons downloaded at another size (older versions: 32 px). */
+async function migrateFaviconCache() {
+  const { faviconSize } = await browser.storage.local.get("faviconSize");
+  if (faviconSize == FAVICON_SIZE) {
+    return;
+  }
+  const all = await browser.storage.local.get(null);
+  await browser.storage.local.remove(
+    Object.keys(all).filter(k => k.startsWith("fav:"))
+  );
+  await browser.storage.local.set({ faviconSize: FAVICON_SIZE });
+}
+
 async function init() {
+  await migrateFaviconCache();
   customFavicons = await loadCustomFavicons();
   settings = await loadSettings();
   await browser.faviconRows.setSettings(settings);

@@ -18,6 +18,7 @@ var { setTimeout, clearTimeout } = ChromeUtils.importESModule(
 );
 
 const CONTAINER_CLASS = "cf-favicons";
+const SENDER_CLASS = "cf-sender-column";
 const RECIPIENT_CLASS = "cf-recipient-favicon";
 const CONVERSATION_CLASS = "cf-conversation-favicon";
 const EVENT_CLASS = "cf-event-favicons";
@@ -28,6 +29,7 @@ const STYLE_ID = "cf-favicons-style";
 // Valores usados até o background enviar as definições guardadas.
 const DEFAULT_SETTINGS = {
   showInList: true,
+  listIconPosition: "inline",
   showInHeader: true,
   maxIcons: 3,
   includeRecipients: true,
@@ -72,6 +74,25 @@ const LIST_CSS = `
   .${CONTAINER_CLASS} > .cf-more {
     font-size: 0.75rem;
     opacity: 0.7;
+  }
+  /* "Large sender icon": an extra grid column before the read-status dot.
+     --cf-size is set per row from the row height. */
+  .card-container:has(> .${SENDER_CLASS}) {
+    grid-template-columns: auto auto 1fr !important;
+  }
+  .${SENDER_CLASS} {
+    display: flex;
+    align-items: center;
+    padding-inline-start: 6px;
+  }
+  .${SENDER_CLASS} > .cf-icon {
+    width: var(--cf-size, 40px);
+    height: var(--cf-size, 40px);
+    border-radius: 6px;
+  }
+  .${SENDER_CLASS} > .cf-letter {
+    font-size: calc(var(--cf-size, 40px) * 0.4);
+    letter-spacing: -0.02em;
   }
 `;
 
@@ -482,7 +503,9 @@ this.faviconRows = class extends ExtensionCommon.ExtensionAPI {
       return;
     }
     win.document.getElementById(STYLE_ID)?.remove();
-    for (const el of win.document.querySelectorAll(`.${CONTAINER_CLASS}`)) {
+    for (const el of win.document.querySelectorAll(
+      `.${CONTAINER_CLASS}, .${SENDER_CLASS}`
+    )) {
       el.remove();
     }
     win.threadTree?.invalidate();
@@ -497,18 +520,112 @@ this.faviconRows = class extends ExtensionCommon.ExtensionAPI {
     }
     container.replaceChildren();
     container.removeAttribute("title");
+    const side = row.querySelector(`.${SENDER_CLASS}`);
 
     const properties = row.dataset.properties?.split(" ") ?? [];
     if (!this.settings.showInList || properties.includes("dummy")) {
+      side?.remove();
       return;
     }
 
-    const domains = this.domainsForRow(row);
+    let domains = this.domainsForRow(row);
+    if (this.settings.listIconPosition == "left") {
+      // Always the sender of this card, so it can be recognised at a glance;
+      // the other domains stay next to the name.
+      const sender = this.senderForRow(row);
+      if (sender && this.renderSenderColumn(row, side, sender)) {
+        domains = domains.filter(d => d != sender.domain);
+      }
+    } else {
+      side?.remove();
+    }
     if (!domains.length) {
       return;
     }
 
     this.appendIcons(container, domains, Math.max(1, this.settings.maxIcons));
+  }
+
+  /** { name, email, domain } of the message shown in the card, or null. */
+  senderForRow(row) {
+    const view = row.list?.view ?? row.view;
+    const index = row._index;
+    if (!view || index == null || index < 0) {
+      return null;
+    }
+    const hdr = view.getMsgHdrAt(index);
+    if (!hdr?.author) {
+      return null;
+    }
+    let addr;
+    try {
+      addr = MailServices.headerParser.parseEncodedHeader(hdr.author)[0];
+    } catch (e) {
+      // Cabeçalho mal formado: ignora.
+    }
+    const email = addr?.email ?? "";
+    return {
+      name: addr?.name ?? "",
+      email,
+      domain: baseDomain(email.split("@")[1]),
+    };
+  }
+
+  /**
+   * Puts the sender icon in its own column at the left of the card.
+   * Returns false if the card layout is not the expected one (older
+   * Thunderbird), in which case the sender stays with the inline icons.
+   */
+  renderSenderColumn(row, side, sender) {
+    const grid = row.querySelector(".card-container");
+    if (!grid) {
+      side?.remove();
+      return false;
+    }
+    const doc = row.ownerDocument;
+    if (!side) {
+      side = doc.createElement("div");
+      side.className = SENDER_CLASS;
+      grid.prepend(side);
+    }
+    // As tall as the card allows (compact cards are a single line).
+    const height = row.clientHeight;
+    if (height) {
+      const size = Math.min(64, Math.max(16, height - 8));
+      side.style.setProperty("--cf-size", `${size}px`);
+    }
+    side.replaceChildren(this.createSenderIcon(doc, sender));
+    side.title = sender.name
+      ? `${sender.name} <${sender.email}>`
+      : sender.email || "";
+    return true;
+  }
+
+  /**
+   * Favicon of the sender's domain; never empty, so the column does not jump:
+   * - own (if hidden) or ignored domain, e.g. a freemail provider: the
+   *   person's initials, since the domain says nothing about who it is;
+   * - favicon missing or still loading: an abbreviation of the domain.
+   */
+  createSenderIcon(doc, { name, email, domain }) {
+    const ownDomains = this.settings.excludeOwnDomains
+      ? this.getOwnDomains()
+      : new Set();
+    if (!domain || ownDomains.has(domain) || this.ignoredDomains.has(domain)) {
+      return placeholder(doc, personInitials(name, email), email || name);
+    }
+    if (!this.favicons.has(domain)) {
+      this.request(domain);
+    }
+    const url = this.favicons.get(domain);
+    if (url) {
+      const img = doc.createElement("img");
+      img.className = "cf-icon";
+      img.src = url;
+      img.alt = "";
+      return img;
+    }
+    return placeholder(doc, domainAbbreviation(domain), domain);
   }
 
   domainsForRow(row) {
@@ -1184,6 +1301,40 @@ function baseDomain(host) {
   } catch (e) {
     return host;
   }
+}
+
+/** Coloured square with up to two letters (the large sender icon). */
+function placeholder(doc, text, colorKey) {
+  const el = doc.createElement("span");
+  el.className = "cf-icon cf-letter";
+  el.textContent = text || "?";
+  el.style.backgroundColor = colorFor(colorKey || "?");
+  return el;
+}
+
+/** "Thomas Muster" -> "TM", "Muster" -> "MU", "" + info@x.ch -> "IN". */
+function personInitials(name, email) {
+  const words = (name ?? "")
+    .replace(/["'()<>,]/g, " ")
+    .split(/\s+/)
+    .filter(w => /\p{L}|\p{N}/u.test(w));
+  if (words.length >= 2) {
+    return (firstChar(words[0]) + firstChar(words.at(-1))).toUpperCase();
+  }
+  const source = words[0] ?? (email ?? "").split("@")[0];
+  return [...source.replace(/[^\p{L}\p{N}]/gu, "")]
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+function firstChar(word) {
+  return [...word.replace(/[^\p{L}\p{N}]/gu, "")][0] ?? "";
+}
+
+/** "swisscom.ch" -> "SW". */
+function domainAbbreviation(domain) {
+  return [...domain.split(".")[0]].slice(0, 2).join("").toUpperCase();
 }
 
 function colorFor(domain) {

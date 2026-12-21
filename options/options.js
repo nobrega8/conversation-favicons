@@ -38,6 +38,8 @@ async function saveSettings() {
     } else if (key == "maxIcons") {
       settings[key] = Math.min(10, Math.max(1, parseInt(el.value) || 3));
       el.value = settings[key];
+    } else if (el.localName == "select") {
+      settings[key] = el.value;
     }
   }
   await browser.storage.local.set({ settings });
