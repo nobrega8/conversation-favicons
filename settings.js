@@ -4,6 +4,7 @@
 
 const DEFAULT_SETTINGS = {
   showInList: true,
+  listIconPosition: "inline", // "inline" (next to the name) | "left" (large sender icon)
   showInHeader: true,
   maxIcons: 3,
   includeRecipients: true,
